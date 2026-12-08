@@ -1,12 +1,23 @@
+import me.modmuss50.mpp.ReleaseType
+import me.modmuss50.mpp.platforms.modrinth.ModrinthEnvironment
+import net.fabricmc.loom.task.RemapJarTask
+import org.gradle.api.artifacts.Configuration
+
 plugins {
     id("gg.essential.defaults")
     id("gg.essential.multi-version")
+    id("me.modmuss50.mod-publish-plugin")
 }
 
 fun Project.dependencyVersion(name: String, friendlyName: String = name, defaultValue: String? = null): String {
     return this.findProperty("dependency.$name.version") as? String
         ?: defaultValue
         ?: error("No $friendlyName version defined for ${platform.mcVersionStr} (${platform.loaderStr})")
+}
+
+fun Configuration.dependencyVersion(group: String, name: String): String {
+    return dependencies.single { it.group == group && it.name == name }.version
+        ?: error("No version defined for $group:$name in configuration ${this@dependencyVersion.name}")
 }
 
 group = "dev.caoimhe"
@@ -36,8 +47,9 @@ dependencies {
     }
 }
 
+val javaVersion = if (platform.mcVersion >= 260100) JavaVersion.VERSION_25 else JavaVersion.VERSION_21
+
 java {
-    val javaVersion = if (platform.mcVersion >= 260100) JavaVersion.VERSION_25 else JavaVersion.VERSION_21
     sourceCompatibility = javaVersion
     targetCompatibility = javaVersion
 }
@@ -54,7 +66,6 @@ loom {
     }
 }
 
-
 tasks {
     jar {
         // This gradle script is evaluated for each `./version/{id}`, in order to get the LICENSE file, we need to
@@ -63,4 +74,80 @@ tasks {
             rename { "compact-chat_${it}" }
         }
     }
+}
+
+val finalJarTask = if (platform.isUnobfuscated) {
+    tasks.jar
+} else {
+    tasks.named<RemapJarTask>("remapJar")
+}
+
+val supportedMinecraftVersions = buildSet {
+    add(platform.mcVersionStr)
+
+    val extraMinecraftVersions = project.findProperty("dev.caoimhe.extra-minecraft-versions") as? String
+        ?: return@buildSet
+
+    addAll(extraMinecraftVersions.split(",").map { it.trim() }.filter { it.isNotEmpty() })
+}
+
+val commonResourceProperties = mapOf(
+    "version" to project.version.toString(),
+    "java_version" to javaVersion.majorVersion
+)
+
+val loaderResourceProperties = when {
+    platform.isFabric -> {
+        val fabricLoaderVersion = configurations["modImplementation"].dependencyVersion("net.fabricmc", "fabric-loader")
+        mapOf(
+            "fabric_loader_version" to fabricLoaderVersion,
+            "minecraft_versions_array" to supportedMinecraftVersions.joinToString(",", "[", "]") { "\"$it\"" }
+        )
+    }
+
+    platform.isNeoForge -> {
+        val neoForgeVersion = configurations["neoForge"].dependencyVersion("net.neoforged", "neoforge")
+        mapOf(
+            "neoforge_version_range" to "[$neoForgeVersion,)",
+            // NeoForge uses a union of singleton Maven ranges, not a list of versions.
+            "minecraft_versions_range" to supportedMinecraftVersions.joinToString(",") { "[$it]" }
+        )
+    }
+
+    else -> error("Unsupported loader: ${platform.loaderStr}")
+}
+
+val resourceProperties = commonResourceProperties + loaderResourceProperties
+
+tasks {
+    processResources {
+        inputs.properties(resourceProperties)
+
+        filesMatching(listOf("fabric.mod.json", "META-INF/neoforge.mods.toml")) {
+            expand(resourceProperties)
+        }
+    }
+}
+
+publishMods {
+    type = ReleaseType.STABLE
+    displayName = version
+    changelog = providers.fileContents(rootProject.layout.projectDirectory.file("release-notes.md")).asText
+    modLoaders = listOf(platform.loaderStr)
+    dryRun = providers.gradleProperty("publishing.disable-dry-run").orNull != "true"
+
+    modrinth {
+        projectId = "w2SFICvx"
+        accessToken = providers.environmentVariable("MODRINTH_TOKEN")
+        minecraftVersions = supportedMinecraftVersions
+        environment = ModrinthEnvironment.CLIENT_ONLY
+
+        requires("cloth-config")
+
+        if (platform.isFabric) {
+            optional("modmenu")
+        }
+    }
+
+    file = finalJarTask.get().archiveFile
 }

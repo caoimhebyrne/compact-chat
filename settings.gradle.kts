@@ -11,6 +11,7 @@ pluginManagement {
     plugins {
         val egtVersion = "0.7.3"
         id("gg.essential.multi-version.root") version egtVersion
+        id("me.modmuss50.mod-publish-plugin") version "2.2.1"
     }
 }
 
