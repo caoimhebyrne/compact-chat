@@ -1,1 +1,3 @@
 - Updated Minecraft dependency version constraints to accurately represent version support
+- Added support for Minecraft 26.4 on Fabric
+  - NeoForge support will come soon, a build issue is preventing me from creating a 26.4 version for it

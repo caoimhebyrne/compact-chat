@@ -30,12 +30,20 @@ public class OccurrenceTextContent implements PlainTextContent {
     }
 
     @Override
+    //#if MC >= 26.4
+    //$$ public <T> Optional<T> visitUnbounded(FormattedText.StyledContentConsumer<T> visitor, Style style) {
+    //#else
     public <T> Optional<T> visit(StringVisitable.StyledVisitor<T> visitor, Style style) {
+    //#endif
         return visitor.accept(style, this.string());
     }
 
     @Override
+    //#if MC >= 26.4
+    //$$ public <T> Optional<T> visitUnbounded(FormattedText.ContentConsumer<T> visitor) {
+    //#else
     public <T> Optional<T> visit(StringVisitable.Visitor<T> visitor) {
+    //#endif
         return visitor.accept(this.string());
     }
 

@@ -26,6 +26,7 @@ listOf(
     "1.21.1-neoforge",
     "26.1-neoforge",
     "26.1-fabric",
+    "26.4-fabric",
 ).forEach { version ->
     include(":$version")
     project(":$version").apply {
