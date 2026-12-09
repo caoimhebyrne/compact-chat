@@ -21,7 +21,7 @@ fun Configuration.dependencyVersion(group: String, name: String): String {
 }
 
 group = "dev.caoimhe"
-version = "3.3.0"
+version = "3.3.1"
 base.archivesName = "compact-chat-${project.name}"
 
 repositories {
